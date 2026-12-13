@@ -110,6 +110,17 @@ export const useTransactor = (_walletClient?: WalletClient): TransactionFunc => 
         throw error;
       }
 
+      // Enviada pero sin recibo: puede haberse ejecutado, y repetirla duplicaría la operación.
+      if (transactionHash && !transactionReceipt) {
+        notification.warning(
+          <TxnNotification
+            message="Transacción enviada, pero no se ha podido comprobar si se confirmó. No la repitas: consulta su estado en el explorador."
+            blockExplorerLink={blockExplorerTxURL}
+          />,
+        );
+        throw error;
+      }
+
       notification.error(message);
       throw error;
     }

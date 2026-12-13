@@ -1,4 +1,5 @@
 import * as chains from "viem/chains";
+import { RPC_REFRESH_CONFIG } from "~~/services/rpc/config";
 
 export type BaseConfig = {
   targetNetworks: readonly chains.Chain[];
@@ -28,8 +29,9 @@ const scaffoldConfig = {
   // The networks on which your DApp is live
   targetNetworks: [TARGET_NETWORK],
   // The interval at which your front-end polls the RPC servers for new data (it has no effect if you only target the local network (default is 4000))
-  // 6 s: Sepolia produce un bloque cada 12 s, y cada pestaña abierta consume cuota del RPC.
-  pollingInterval: 6000,
+  // La dApp no sigue los bloques: solo se aplica mientras hay una transacción pendiente. El refresco de los datos se
+  // configura en services/rpc/config.ts.
+  pollingInterval: RPC_REFRESH_CONFIG.receiptPollingInterval,
   // This is ours Alchemy's default API key.
   // You can get your own at https://dashboard.alchemyapi.io
   // It's recommended to store it in an env variable:

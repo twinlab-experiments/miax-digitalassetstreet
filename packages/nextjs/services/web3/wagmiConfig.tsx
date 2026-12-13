@@ -1,8 +1,9 @@
 import { wagmiConnectors } from "./wagmiConnectors";
-import { Chain, createClient, fallback, http } from "viem";
+import { Chain, createClient } from "viem";
 import { hardhat, mainnet, sepolia } from "viem/chains";
 import { createConfig } from "wagmi";
 import scaffoldConfig, { ScaffoldConfig } from "~~/scaffold.config";
+import { RPC_REFRESH_CONFIG, resilientTransport, rpcMetrics } from "~~/services/rpc";
 import { getAlchemyHttpUrl } from "~~/utils/scaffold-eth";
 
 const { targetNetworks } = scaffoldConfig;
@@ -33,12 +34,19 @@ export const wagmiConfig = createConfig({
       ...(PUBLIC_RPCS[chain.id] ?? []),
       getAlchemyHttpUrl(chain.id),
     ].filter((url): url is string => !!url);
-    return createClient({
+    // El último recurso (`undefined`) es el RPC por defecto de la red.
+    const transport = resilientTransport([...urls, undefined], {
+      config: RPC_REFRESH_CONFIG,
+      onAttempt: rpcMetrics?.record,
+    });
+    // En una constante aparte: devuelto directamente, TypeScript infiere `never` para el transporte.
+    const client = createClient({
       chain,
-      transport: fallback([...urls.map(url => http(url, { timeout: 8_000 })), http()]),
+      transport,
       // Agrupa las lecturas simultáneas en una sola petición (Multicall3; en la red local se leen una a una).
-      batch: { multicall: true },
+      batch: { multicall: { batchSize: RPC_REFRESH_CONFIG.multicallBatchSize } },
       ...(chain.id !== (hardhat as Chain).id ? { pollingInterval: scaffoldConfig.pollingInterval } : {}),
     });
+    return client;
   },
 });
