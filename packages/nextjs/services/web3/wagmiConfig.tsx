@@ -1,8 +1,8 @@
 import { wagmiConnectors } from "./wagmiConnectors";
 import { Chain, createClient, fallback, http } from "viem";
-import { hardhat, mainnet } from "viem/chains";
+import { hardhat, mainnet, sepolia } from "viem/chains";
 import { createConfig } from "wagmi";
-import scaffoldConfig, { DEFAULT_ALCHEMY_API_KEY, ScaffoldConfig } from "~~/scaffold.config";
+import scaffoldConfig, { ScaffoldConfig } from "~~/scaffold.config";
 import { getAlchemyHttpUrl } from "~~/utils/scaffold-eth";
 
 const { targetNetworks } = scaffoldConfig;
@@ -12,28 +12,32 @@ export const enabledChains = targetNetworks.find((network: Chain) => network.id 
   ? targetNetworks
   : ([...targetNetworks, mainnet] as const);
 
+// RPC públicos, por orden de preferencia. Van antes que Alchemy porque su plan gratuito tiene un tope mensual:
+// al agotarse (2026-12-13) la dApp entera dejó de leer los contratos.
+const PUBLIC_RPCS: Record<number, string[]> = {
+  [mainnet.id]: ["https://mainnet.rpc.buidlguidl.com"],
+  [sepolia.id]: [
+    "https://ethereum-sepolia-rpc.publicnode.com",
+    "https://sepolia.drpc.org",
+    "https://rpc.sepolia.ethpandaops.io",
+  ],
+};
+
 export const wagmiConfig = createConfig({
   chains: enabledChains,
   connectors: wagmiConnectors(),
   ssr: true,
   client: ({ chain }) => {
-    const mainnetFallbackWithDefaultRPC = [http("https://mainnet.rpc.buidlguidl.com")];
-    let rpcFallbacks = [...(chain.id === mainnet.id ? mainnetFallbackWithDefaultRPC : []), http()];
-    const rpcOverrideUrl = (scaffoldConfig.rpcOverrides as ScaffoldConfig["rpcOverrides"])?.[chain.id];
-    if (rpcOverrideUrl) {
-      rpcFallbacks = [http(rpcOverrideUrl), ...rpcFallbacks];
-    } else {
-      const alchemyHttpUrl = getAlchemyHttpUrl(chain.id);
-      if (alchemyHttpUrl) {
-        const isUsingDefaultKey = scaffoldConfig.alchemyApiKey === DEFAULT_ALCHEMY_API_KEY;
-        rpcFallbacks = isUsingDefaultKey
-          ? [...rpcFallbacks, http(alchemyHttpUrl)]
-          : [http(alchemyHttpUrl), ...rpcFallbacks];
-      }
-    }
+    const urls = [
+      (scaffoldConfig.rpcOverrides as ScaffoldConfig["rpcOverrides"])?.[chain.id],
+      ...(PUBLIC_RPCS[chain.id] ?? []),
+      getAlchemyHttpUrl(chain.id),
+    ].filter((url): url is string => !!url);
     return createClient({
       chain,
-      transport: fallback(rpcFallbacks),
+      transport: fallback([...urls.map(url => http(url, { timeout: 8_000 })), http()]),
+      // Agrupa las lecturas simultáneas en una sola petición (Multicall3; en la red local se leen una a una).
+      batch: { multicall: true },
       ...(chain.id !== (hardhat as Chain).id ? { pollingInterval: scaffoldConfig.pollingInterval } : {}),
     });
   },

@@ -50,8 +50,10 @@ export function useDeployedContractInfo<TContractName extends ContractName>({
         }
         setStatus(ContractCodeStatus.DEPLOYED);
       } catch (e) {
+        // Un fallo del RPC no significa que el contrato no exista: se confía en deployedContracts.ts y las
+        // lecturas se reintentan solas en cuanto el RPC responda.
         console.error(e);
-        setStatus(ContractCodeStatus.NOT_FOUND);
+        setStatus(ContractCodeStatus.DEPLOYED);
       }
     };
 

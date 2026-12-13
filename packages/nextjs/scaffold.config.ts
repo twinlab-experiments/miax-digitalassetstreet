@@ -28,7 +28,8 @@ const scaffoldConfig = {
   // The networks on which your DApp is live
   targetNetworks: [TARGET_NETWORK],
   // The interval at which your front-end polls the RPC servers for new data (it has no effect if you only target the local network (default is 4000))
-  pollingInterval: 3000,
+  // 6 s: Sepolia produce un bloque cada 12 s, y cada pestaña abierta consume cuota del RPC.
+  pollingInterval: 6000,
   // This is ours Alchemy's default API key.
   // You can get your own at https://dashboard.alchemyapi.io
   // It's recommended to store it in an env variable:
