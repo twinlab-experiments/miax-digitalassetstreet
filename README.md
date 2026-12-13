@@ -26,6 +26,7 @@ reunido en la galería [`/pases`](https://miax.truecrimeando.com/pases) de la dA
 ## Documentación
 
 - [`docs/roadmap.md`](docs/roadmap.md): decisiones, alcance del MVP y versiones siguientes.
+- [`docs/RPC_OPTIMIZATION.md`](docs/RPC_OPTIMIZATION.md): consumo RPC de la dApp, política de actualización, relevo entre proveedores, diagnóstico y qué hacer si se agota la cuota de Alchemy.
 - [`docs/guion-clase.md`](docs/guion-clase.md): guion para impartir el taller con la versión 2, paso a paso, con cifras de referencia y las lecciones de la primera edición.
 - [`docs/guia-ensayo.html`](docs/guia-ensayo.html): guía interactiva de ensayo de la versión 2 (20 pasos con dos wallets, incluidos la excepción del pase, el cierre y la reapertura); se abre en el navegador y guarda el avance.
 - [`docs/MIAX DigitalAssetStreet · Ficha de entrega y manual del alumno.docx`](<docs/MIAX DigitalAssetStreet · Ficha de entrega y manual del alumno.docx>): manual paso a paso y ficha de entrega para evaluar (12 pasos puntuados sobre 10, sin cálculos: desde crear la wallet y recargar gas en el faucet hasta verificar las operaciones en Etherscan y MetaMask y mostrar el pase NFT).
@@ -68,7 +69,7 @@ yarn install
 yarn chain      # nodo local (terminal 1)
 yarn deploy     # despliega contratos en local (terminal 2)
 yarn start      # dApp en http://localhost:3000 (terminal 3)
-yarn test       # tests de contratos
+yarn test       # tests de la dApp (acceso RPC) y de los contratos
 ```
 
 Variables de entorno (no se suben al repositorio):
@@ -76,7 +77,8 @@ Variables de entorno (no se suben al repositorio):
 | Fichero | Variable | Uso |
 |---|---|---|
 | `packages/hardhat/.env` | `ALCHEMY_API_KEY`, `ETHERSCAN_API_KEY` | Despliegue y verificación en Sepolia |
-| `packages/nextjs/.env.local` | `NEXT_PUBLIC_ALCHEMY_API_KEY` | RPC de la dApp (restringir dominios en el dashboard de Alchemy) |
+| `packages/nextjs/.env.local` | `NEXT_PUBLIC_ALCHEMY_API_KEY` | RPC de reserva de la dApp. Es pública: restringir dominios en el dashboard de Alchemy |
+| `packages/nextjs/.env.local` | `NEXT_PUBLIC_RPC_DEBUG` | `true` muestra el panel de diagnóstico del consumo RPC |
 
 Para obtener la clave de Alchemy desde terminal: `npm i -g @alchemy/cli`, `alchemy auth login` y `alchemy apps select`.
 

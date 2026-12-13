@@ -106,6 +106,8 @@ const { data: totalCounter } = useScaffoldReadContract({
 });
 ```
 
+Reads are **not** refetched on every block (`watch` defaults to `false` in this repo). A central scheduler refreshes them by group and `useScaffoldWriteContract` refreshes the affected ones after confirmation. Never add `refetchInterval` to a component: register the function in `READ_GROUPS` / `TRANSACTION_EFFECTS` in `packages/nextjs/services/rpc/refresh.ts`. See `docs/RPC_OPTIMIZATION.md`.
+
 #### Writing to Contracts
 
 ```typescript

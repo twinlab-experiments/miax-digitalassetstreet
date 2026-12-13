@@ -28,6 +28,7 @@ como lista de pendientes.
 | 2026-12-12 | **Ficha del alumno simplificada**: sin los bloques de cálculos ni de impacto y deslizamiento. Quedan 12 pasos sobre 10 en cuatro bloques (preparación 4, operar y observar el precio 2, verificar en la cadena 2, pase NFT y conclusión 2), con pasos nuevos de observación del precio, verificación en Etherscan y MetaMask y galería del pase. |
 | 2026-12-12 | **Documentación docente adaptada a la v2**: guía de ensayo (20 pasos, con excepción del pase, cierre y reapertura), guion de clase (con las lecciones de la primera edición) y README. La **especificación funcional pasa a v2.0**: describe la versión 2 y conserva al final, como pendiente, lo no construido de la v1.1 (SIWE, equipos en cadena, voucher EIP-712, informe y reto). El **guion docente** en Word (120 minutos) también se adapta a la v2: entrada sin código ni alias, gas del faucet, Factory sin fase de lanzamiento, Opening Bell como señal de la clase, Closing Bell con retirada, ceremonia del pase con excepción y galería, nueva rúbrica y reapertura opcional. |
 | 2026-12-13 | **RPC públicos primero, Alchemy de reserva** (revisa la decisión del 2026-12-07 de no tener segundo proveedor). El plan gratuito de Alchemy agotó su cuota mensual y la dApp dejó de leer los contratos, que seguían funcionando. La dApp usa ahora publicnode, dRPC y ethpandaops con relevo automático, agrupa las lecturas con Multicall3 y sondea cada 6 s en lugar de cada 3 s. |
+| 2026-12-13 | **Fin del sondeo por bloque**: un planificador único actualiza los datos de mercado cada 20 s (120 s sin interacción, nada con la pestaña oculta) y los personales tras cada operación. Las peticiones bajan un 80-90 % en uso y más del 96 % en inactividad; a cambio, los cambios ajenos tardan hasta 20 s en verse. Cortacircuitos por proveedor. Detalle y mediciones en [`RPC_OPTIMIZATION.md`](RPC_OPTIMIZATION.md). |
 | — | Wallets normales (EOA, MetaMask) con ETH de Sepolia, como piden los documentos. El patrocinio de gas queda como posible contingencia, fuera del MVP. |
 
 ## Principio de diseño
@@ -132,4 +133,5 @@ Objetivo: cubrir los actos 1 y 2 del guion (crear mercado, operar, Market Shock 
 - Indexador con gestión de reorganizaciones (Ponder) e informe reconstruido al bloque de corte.
 - Panel colectivo para proyectar, reconocimientos y gráficos avanzados.
 - Simulación del bono tokenizado (ampliación de 30 minutos).
+- Alchemy: separar las claves de la dApp y de los despliegues y restringir la pública por dominio (ver `RPC_OPTIMIZATION.md`).
 - Valorar el patrocinio de gas (Alchemy Gas Manager) como contingencia.
