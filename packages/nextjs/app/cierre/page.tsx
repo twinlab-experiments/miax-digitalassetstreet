@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import type { NextPage } from "next";
 import { type Address, formatUnits } from "viem";
-import { useAccount, useReadContracts } from "wagmi";
+import { useAccount } from "wagmi";
 import { ArrowDownTrayIcon } from "@heroicons/react/24/outline";
 import {
   AddressLink,
@@ -17,7 +17,7 @@ import {
   changePct,
   poolLabel,
 } from "~~/components/digitalassetstreet";
-import { type Pool, useMarketState, usePools } from "~~/hooks/digitalassetstreet";
+import { type Pool, useGroupedReads, useMarketState, usePools } from "~~/hooks/digitalassetstreet";
 import { useDeployedContractInfo, useScaffoldReadContract } from "~~/hooks/scaffold-eth";
 import { EDITION_LABEL, PHASE, fmt, fmtPct, getAmountOut, shortAddr, spotPrice } from "~~/utils/digitalassetstreet";
 
@@ -58,20 +58,10 @@ const ClosingReport: NextPage = () => {
   // Un emisor que retira sus reservas deja el pool a cero. La foto usa las reservas del corte, que son las
   // registradas en la última operación (la liquidez no cambia mientras el mercado está abierto).
   const withdrawn = livePools.filter(p => p.withdrawn);
-  const { data: lastTrades } = useReadContracts({
-    contracts: market
-      ? withdrawn.map(
-          p =>
-            ({
-              address: market.address,
-              abi: market.abi,
-              functionName: "getRecentTrades",
-              args: [BigInt(p.id), 1n],
-            }) as const,
-        )
-      : [],
-    query: { enabled: !!market && withdrawn.length > 0 },
-  });
+  const { data: lastTrades } = useGroupedReads(
+    withdrawn.map(p => ({ ...market, functionName: "getRecentTrades", args: [BigInt(p.id), 1n] })),
+    "market",
+  );
   const pools: Pool[] = useMemo(
     () =>
       livePools.map(p => {
@@ -87,16 +77,13 @@ const ClosingReport: NextPage = () => {
   );
 
   // Posición e hitos de cada participante, en una sola llamada agrupada (multicall).
-  const { data: reads } = useReadContracts({
-    contracts:
-      market && claimers
-        ? claimers.flatMap(a => [
-            { address: market.address, abi: market.abi, functionName: "getPositions", args: [a] } as const,
-            { address: market.address, abi: market.abi, functionName: "milestones", args: [a] } as const,
-          ])
-        : [],
-    query: { enabled: !!market && !!claimers?.length, refetchInterval: closed ? false : 8000 },
-  });
+  const { data: reads } = useGroupedReads(
+    (claimers ?? []).flatMap(a => [
+      { ...market, functionName: "getPositions", args: [a] },
+      { ...market, functionName: "milestones", args: [a] },
+    ]),
+    "market",
+  );
 
   const participants: Participant[] = useMemo(() => {
     if (!claimers || !reads) return [];

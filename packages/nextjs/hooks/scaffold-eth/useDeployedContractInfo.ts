@@ -1,14 +1,8 @@
-import { useEffect, useState } from "react";
-import { useIsMounted } from "usehooks-ts";
+import { useQuery } from "@tanstack/react-query";
+import { hardhat } from "viem/chains";
 import { usePublicClient } from "wagmi";
 import { useSelectedNetwork } from "~~/hooks/scaffold-eth";
-import {
-  Contract,
-  ContractCodeStatus,
-  ContractName,
-  UseDeployedContractConfig,
-  contracts,
-} from "~~/utils/scaffold-eth/contract";
+import { Contract, ContractName, UseDeployedContractConfig, contracts } from "~~/utils/scaffold-eth/contract";
 
 type DeployedContractData<TContractName extends ContractName> = {
   data: Contract<TContractName> | undefined;
@@ -18,50 +12,30 @@ type DeployedContractData<TContractName extends ContractName> = {
 /**
  * Gets the matching contract info for the provided contract name from the contracts present in deployedContracts.ts
  * and externalContracts.ts corresponding to targetNetworks configured in scaffold.config.ts
+ *
+ * Solo la red local se comprueba con `eth_getCode`: al reiniciarla, el fichero puede apuntar a contratos que ya no
+ * existen. En las redes públicas un contrato desplegado no desaparece, y la comprobación costaba una petición por
+ * cada componente que usa este hook.
  */
 export function useDeployedContractInfo<TContractName extends ContractName>({
   contractName,
   chainId,
 }: UseDeployedContractConfig<TContractName>): DeployedContractData<TContractName> {
-  const isMounted = useIsMounted();
   const selectedNetwork = useSelectedNetwork(chainId);
   const deployedContract = contracts?.[selectedNetwork.id]?.[contractName as ContractName] as Contract<TContractName>;
-  const [status, setStatus] = useState<ContractCodeStatus>(ContractCodeStatus.LOADING);
   const publicClient = usePublicClient({ chainId: selectedNetwork.id });
+  const isLocal = selectedNetwork.id === hardhat.id;
 
-  useEffect(() => {
-    const checkContractDeployment = async () => {
-      try {
-        if (!isMounted() || !publicClient) return;
+  const { data: isDeployed, isPending } = useQuery({
+    queryKey: ["deployedCode", selectedNetwork.id, deployedContract?.address],
+    queryFn: async () => {
+      const code = await publicClient!.getCode({ address: deployedContract.address });
+      return !!code && code !== "0x";
+    },
+    enabled: isLocal && !!deployedContract && !!publicClient,
+    staleTime: query => (query.state.data ? Infinity : 0),
+  });
 
-        if (!deployedContract) {
-          setStatus(ContractCodeStatus.NOT_FOUND);
-          return;
-        }
-
-        const code = await publicClient.getCode({
-          address: deployedContract.address,
-        });
-
-        // If contract code is `0x` => no contract deployed on that address
-        if (code === "0x") {
-          setStatus(ContractCodeStatus.NOT_FOUND);
-          return;
-        }
-        setStatus(ContractCodeStatus.DEPLOYED);
-      } catch (e) {
-        // Un fallo del RPC no significa que el contrato no exista: se confía en deployedContracts.ts y las
-        // lecturas se reintentan solas en cuanto el RPC responda.
-        console.error(e);
-        setStatus(ContractCodeStatus.DEPLOYED);
-      }
-    };
-
-    checkContractDeployment();
-  }, [isMounted, contractName, deployedContract, publicClient]);
-
-  return {
-    data: status === ContractCodeStatus.DEPLOYED ? deployedContract : undefined,
-    isLoading: status === ContractCodeStatus.LOADING,
-  };
+  if (!deployedContract || !isLocal) return { data: deployedContract, isLoading: false };
+  return { data: isDeployed ? deployedContract : undefined, isLoading: isPending };
 }

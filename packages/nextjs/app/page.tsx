@@ -24,6 +24,7 @@ import {
   useTargetNetwork,
 } from "~~/hooks/scaffold-eth";
 import { PHASE, fmt } from "~~/utils/digitalassetstreet";
+import type { AllowedChainIds } from "~~/utils/scaffold-eth";
 
 const STEPS = [
   { n: "01", title: "Build it", text: "Cada pareja despliega su ERC-20 en Remix.", href: "/factory" },
@@ -87,7 +88,7 @@ const Dashboard = () => {
   const { address } = useAccount();
   const { targetNetwork } = useTargetNetwork();
   const { phase } = useMarketState();
-  const { data: eth } = useBalance({ address, query: { refetchInterval: 6000 } });
+  const { data: eth } = useBalance({ address, chainId: targetNetwork.id as AllowedChainIds });
   const { data: meur } = useScaffoldReadContract({
     contractName: "MIAXEuro",
     functionName: "balanceOf",
@@ -98,13 +99,14 @@ const Dashboard = () => {
     functionName: "hasClaimed",
     args: [address],
   });
+  // Con el pase desplegado, los hitos suman el mercado del taller (v1) y el actual.
+  const { data: pass } = useDeployedContractInfo({ contractName: "DigitalAssetStreetPass" });
   const { data: marketMilestones } = useScaffoldReadContract({
     contractName: "DigitalAssetStreetMarket",
     functionName: "milestones",
     args: [address],
+    query: { enabled: !pass },
   });
-  // Con el pase desplegado, los hitos suman el mercado del taller (v1) y el actual.
-  const { data: pass } = useDeployedContractInfo({ contractName: "DigitalAssetStreetPass" });
   const { data: passMilestones } = useScaffoldReadContract({
     contractName: "DigitalAssetStreetPass",
     functionName: "milestones",

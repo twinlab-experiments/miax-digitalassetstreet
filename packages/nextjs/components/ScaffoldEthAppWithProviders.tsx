@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { RainbowKitProvider, darkTheme, lightTheme } from "@rainbow-me/rainbowkit";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AppProgressBar as ProgressBar } from "next-nprogress-bar";
@@ -10,6 +11,7 @@ import { WagmiProvider } from "wagmi";
 import { Footer } from "~~/components/Footer";
 import { Header } from "~~/components/Header";
 import { BlockieAvatar } from "~~/components/scaffold-eth";
+import { configureQueryClient, rpcMetrics, startRpcRefresh } from "~~/services/rpc";
 import { wagmiConfig } from "~~/services/web3/wagmiConfig";
 
 /** Acento latón de MIAX Digital Asset Street en el modal de la wallet. */
@@ -28,13 +30,19 @@ const ScaffoldEthApp = ({ children }: { children: React.ReactNode }) => {
   );
 };
 
-export const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      refetchOnWindowFocus: false,
+export const queryClient = configureQueryClient(
+  new QueryClient({
+    defaultOptions: {
+      queries: {
+        // La vuelta a la pestaña la gestiona services/rpc, y los reintentos, el transporte.
+        refetchOnWindowFocus: false,
+        retry: false,
+      },
     },
-  },
-});
+  }),
+);
+
+const RpcDebugPanel = rpcMetrics && dynamic(() => import("~~/components/RpcDebugPanel"), { ssr: false });
 
 export const ScaffoldEthAppWithProviders = ({ children }: { children: React.ReactNode }) => {
   const { resolvedTheme } = useTheme();
@@ -44,6 +52,7 @@ export const ScaffoldEthAppWithProviders = ({ children }: { children: React.Reac
   useEffect(() => {
     setMounted(true);
   }, []);
+  useEffect(() => startRpcRefresh(queryClient), []);
 
   return (
     <WagmiProvider config={wagmiConfig}>
@@ -54,6 +63,7 @@ export const ScaffoldEthAppWithProviders = ({ children }: { children: React.Reac
         >
           <ProgressBar height="3px" color="#2299dd" />
           <ScaffoldEthApp>{children}</ScaffoldEthApp>
+          {RpcDebugPanel && <RpcDebugPanel />}
         </RainbowKitProvider>
       </QueryClientProvider>
     </WagmiProvider>

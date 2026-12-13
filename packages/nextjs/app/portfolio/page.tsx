@@ -4,11 +4,12 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import type { NextPage } from "next";
 import { erc20Abi, parseEther } from "viem";
-import { useAccount, useReadContracts } from "wagmi";
+import { useAccount } from "wagmi";
 import { ApproveStep, MarketStatus, Page, PageTitle, Stat, TxLink, WalletGate } from "~~/components/digitalassetstreet";
 import {
   type Pool,
   useApproval,
+  useGroupedReads,
   useMarketState,
   usePools,
   useSwapHistory,
@@ -45,10 +46,10 @@ const PortfolioContent = () => {
 
   // Saldos de cada token listado.
   const tokens = useMemo(() => [...new Set(pools.map(p => p.token))], [pools]);
-  const { data: balances } = useReadContracts({
-    contracts: tokens.map(t => ({ address: t, abi: erc20Abi, functionName: "balanceOf", args: [address!] }) as const),
-    query: { enabled: !!address && tokens.length > 0, refetchInterval: 4000 },
-  });
+  const { data: balances } = useGroupedReads(
+    address ? tokens.map(t => ({ address: t, abi: erc20Abi, functionName: "balanceOf", args: [address] })) : [],
+    "account",
+  );
   const balanceOf = (token: string) => (balances?.[tokens.indexOf(token as `0x${string}`)]?.result as bigint) ?? 0n;
 
   // Coste y efectivo recuperado, acumulados por el contrato para cada pool.

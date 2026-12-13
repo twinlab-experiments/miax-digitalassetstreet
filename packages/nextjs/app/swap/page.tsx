@@ -4,7 +4,8 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import type { NextPage } from "next";
-import { formatEther, parseEventLogs } from "viem";
+import { useDebounceValue } from "usehooks-ts";
+import { type TransactionReceipt, formatEther, parseEventLogs } from "viem";
 import { useAccount, usePublicClient } from "wagmi";
 import {
   AddressLink,
@@ -27,7 +28,12 @@ import {
   useSwapHistory,
   useTokenBalance,
 } from "~~/hooks/digitalassetstreet";
-import { useDeployedContractInfo, useScaffoldReadContract, useScaffoldWriteContract } from "~~/hooks/scaffold-eth";
+import {
+  useDeployedContractInfo,
+  useScaffoldReadContract,
+  useScaffoldWriteContract,
+  useTargetNetwork,
+} from "~~/hooks/scaffold-eth";
 import {
   BUY_PRESETS,
   DEFAULT_DEADLINE_MIN,
@@ -42,6 +48,7 @@ import {
   spotPrice,
   toWei,
 } from "~~/utils/digitalassetstreet";
+import type { AllowedChainIds } from "~~/utils/scaffold-eth";
 
 const SwapPage: NextPage = () => (
   <Page>
@@ -166,7 +173,8 @@ const RecentTrades = ({ pool }: { pool: Pool }) => {
 
 const SwapForm = ({ pool }: { pool: Pool }) => {
   const { address } = useAccount();
-  const publicClient = usePublicClient();
+  const { targetNetwork } = useTargetNetwork();
+  const publicClient = usePublicClient({ chainId: targetNetwork.id as AllowedChainIds });
   const { isOpen, isTeacher } = useMarketState();
   const { data: meurInfo } = useDeployedContractInfo({ contractName: "MIAXEuro" });
   const { data: marketInfo } = useDeployedContractInfo({ contractName: "DigitalAssetStreetMarket" });
@@ -192,7 +200,7 @@ const SwapForm = ({ pool }: { pool: Pool }) => {
   const approval = useApproval(inToken, amountIn);
   const { writeContractAsync, isMining } = useScaffoldWriteContract({ contractName: "DigitalAssetStreetMarket" });
 
-  // Cotización con las reservas actuales (se refrescan en cada bloque).
+  // Cotización con las reservas actuales (se refrescan con los datos de mercado y tras operar).
   const q = useMemo(() => {
     const [rIn, rOut] = isBuy ? [pool.reserveMEUR, pool.reserveToken] : [pool.reserveToken, pool.reserveMEUR];
     const out = getAmountOut(amountIn, rIn, rOut);
@@ -215,9 +223,11 @@ const SwapForm = ({ pool }: { pool: Pool }) => {
           ? "La salida sería nula: aumenta el importe."
           : undefined;
 
-  // Gas estimado cuando la autorización ya es suficiente.
+  // Gas estimado cuando la autorización ya es suficiente y se ha dejado de teclear el importe.
+  const [settledAmount] = useDebounceValue(amountStr, 500);
   useEffect(() => {
     setGasEstimate(undefined);
+    if (settledAmount !== amountStr) return;
     if (!publicClient || !marketInfo || !address || !approval.isApproved || blocker || amountIn === 0n) return;
     const deadline = BigInt(Math.floor(Date.now() / 1000) + deadlineMin * 60);
     publicClient
@@ -230,7 +240,20 @@ const SwapForm = ({ pool }: { pool: Pool }) => {
       })
       .then(setGasEstimate)
       .catch(() => setGasEstimate(undefined));
-  }, [publicClient, marketInfo, address, approval.isApproved, blocker, amountIn, isBuy, pool.id, q.min, deadlineMin]);
+  }, [
+    publicClient,
+    marketInfo,
+    address,
+    approval.isApproved,
+    blocker,
+    amountIn,
+    amountStr,
+    settledAmount,
+    isBuy,
+    pool.id,
+    q.min,
+    deadlineMin,
+  ]);
 
   const presets = isBuy
     ? BUY_PRESETS.map(v => ({ label: v, value: v }))
@@ -240,7 +263,7 @@ const SwapForm = ({ pool }: { pool: Pool }) => {
       }));
 
   const execute = async () => {
-    if (!publicClient || !marketInfo) return;
+    if (!marketInfo) return;
     setFailed(false);
     setReceipt(undefined);
     // La cotización, el mínimo y el plazo quedan fijados en el momento de firmar.
@@ -248,12 +271,12 @@ const SwapForm = ({ pool }: { pool: Pool }) => {
     const minOut = q.min;
     const deadline = BigInt(Math.floor(Date.now() / 1000) + deadlineMin * 60);
     try {
-      const hash = await writeContractAsync({
-        functionName: isBuy ? "buy" : "sell",
-        args: [BigInt(pool.id), amountIn, minOut, deadline],
-      });
-      if (!hash) return;
-      const r = await publicClient.getTransactionReceipt({ hash });
+      let r: TransactionReceipt | undefined;
+      const hash = await writeContractAsync(
+        { functionName: isBuy ? "buy" : "sell", args: [BigInt(pool.id), amountIn, minOut, deadline] },
+        { onBlockConfirmation: confirmed => (r = confirmed) },
+      );
+      if (!hash || !r) return;
       const [log] = parseEventLogs({ abi: marketInfo.abi, logs: r.logs, eventName: "Swap" });
       const record: SwapRecord = {
         hash,

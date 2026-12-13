@@ -3,9 +3,9 @@
 // @refresh reset
 import { AddressInfoDropdown } from "./AddressInfoDropdown";
 import { AddressQRCodeModal } from "./AddressQRCodeModal";
+import { EthBalance } from "./EthBalance";
 import { WrongNetworkDropdown } from "./WrongNetworkDropdown";
 import { ConnectButton } from "@rainbow-me/rainbowkit";
-import { Balance } from "@scaffold-ui/components";
 import { getBlockExplorerAddressLink } from "@scaffold-ui/hooks";
 import { Address } from "viem";
 import { useNetworkColor } from "~~/hooks/scaffold-eth";
@@ -41,14 +41,7 @@ export const RainbowKitCustomConnectButton = () => {
         return (
           <>
             <div className="flex flex-col items-center mr-2">
-              <Balance
-                address={account.address as Address}
-                style={{
-                  minHeight: "0",
-                  height: "auto",
-                  fontSize: "0.8em",
-                }}
-              />
+              <EthBalance address={account.address as Address} />
               <span className="text-xs" style={{ color: networkColor }}>
                 {chain.name}
               </span>

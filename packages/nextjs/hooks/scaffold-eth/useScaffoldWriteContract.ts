@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { MutateOptions } from "@tanstack/react-query";
+import { MutateOptions, useQueryClient } from "@tanstack/react-query";
 import { Abi, ExtractAbiFunctionNames } from "abitype";
 import { Config, useAccount, useConfig, useWriteContract } from "wagmi";
 import { WriteContractErrorType, WriteContractReturnType } from "wagmi/actions";
 import { WriteContractVariables } from "wagmi/query";
 import { useSelectedNetwork } from "~~/hooks/scaffold-eth";
 import { useDeployedContractInfo, useTransactor } from "~~/hooks/scaffold-eth";
+import { refreshAfterTransaction } from "~~/services/rpc";
 import { AllowedChainIds, notification } from "~~/utils/scaffold-eth";
 import {
   ContractAbi,
@@ -38,6 +39,8 @@ type ScaffoldWriteContractReturnType<TContractName extends ContractName> = Omit<
  * the contracts present in deployedContracts.ts & externalContracts.ts corresponding to targetNetworks configured in scaffold.config.ts
  * @param config.contractName - name of the contract to be written to
  * @param config.chainId - optional chainId that is configured with the scaffold project to make use for multi-chain interactions.
+ * Al confirmarse la transacción, `writeContractAsync` actualiza solo las lecturas que cambia (services/rpc/refresh.ts).
+ * `writeContract` no espera a la confirmación y, por tanto, no actualiza nada.
  * @param config.disableSimulate - skip simulating the transaction before sending it
  * @param config.writeContractParams - wagmi's useWriteContract parameters
  */
@@ -48,6 +51,7 @@ export function useScaffoldWriteContract<TContractName extends ContractName>({
   writeContractParams,
 }: UseScaffoldWriteConfig<TContractName>): ScaffoldWriteContractReturnType<TContractName> {
   const wagmiConfig = useConfig();
+  const queryClient = useQueryClient();
 
   const { chain: accountChain } = useAccount();
   const writeTx = useTransactor();
@@ -119,6 +123,7 @@ export function useScaffoldWriteContract<TContractName extends ContractName>({
         successMessage,
       });
 
+      if (writeTxResult) refreshAfterTransaction(queryClient, `${contractName}.${variables.functionName}`);
       return writeTxResult;
     } finally {
       setIsMining(false);

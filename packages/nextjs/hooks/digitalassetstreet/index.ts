@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { type Address, erc20Abi } from "viem";
+import { useQueryClient } from "@tanstack/react-query";
+import { type Abi, type Address, erc20Abi } from "viem";
 import { useAccount, useReadContract, useReadContracts, useWriteContract } from "wagmi";
 import {
   useDeployedContractInfo,
@@ -9,7 +10,37 @@ import {
   useTargetNetwork,
   useTransactor,
 } from "~~/hooks/scaffold-eth";
+import {
+  type RefreshGroup,
+  keepLastGoodReads,
+  readPolicy,
+  refreshAfterTransaction,
+  refreshPolicy,
+} from "~~/services/rpc";
 import { PHASE, spotPrice } from "~~/utils/digitalassetstreet";
+import type { AllowedChainIds } from "~~/utils/scaffold-eth";
+
+/** Red del taller para las lecturas directas de wagmi, que si no irían a la red en la que esté la wallet. */
+const useTargetChainId = () => useTargetNetwork().targetNetwork.id as AllowedChainIds;
+
+type GroupedRead = { address?: Address; abi?: Abi; functionName: string; args?: readonly unknown[] };
+
+/** Varias lecturas de contratos en una sola petición, con la política de actualización de su grupo. */
+export const useGroupedReads = (contracts: readonly GroupedRead[], group: RefreshGroup) => {
+  const chainId = useTargetChainId();
+  const { data, isLoading } = useReadContracts({
+    contracts: contracts.map(c => ({ ...c, chainId })),
+    query: {
+      ...refreshPolicy(group),
+      enabled: contracts.length > 0 && contracts.every(c => c.address),
+      structuralSharing: keepLastGoodReads,
+    },
+  });
+  return {
+    data: data as { result?: unknown; status: "success" | "failure"; error?: Error }[] | undefined,
+    isLoading,
+  };
+};
 
 export type Pool = {
   id: number;
@@ -62,13 +93,13 @@ export const usePools = () => {
   });
 
   const tokens = useMemo(() => [...new Set((raw ?? []).map(p => p.token))], [raw]);
-  const { data: meta } = useReadContracts({
-    contracts: tokens.flatMap(t => [
-      { address: t, abi: erc20Abi, functionName: "name" } as const,
-      { address: t, abi: erc20Abi, functionName: "symbol" } as const,
+  const { data: meta } = useGroupedReads(
+    tokens.flatMap(t => [
+      { address: t, abi: erc20Abi, functionName: "name" },
+      { address: t, abi: erc20Abi, functionName: "symbol" },
     ]),
-    query: { enabled: tokens.length > 0, staleTime: Infinity },
-  });
+    "static",
+  );
 
   const pools: Pool[] = useMemo(
     () =>
@@ -88,15 +119,17 @@ export const usePools = () => {
   return { pools, isLoading: raw === undefined, refetch };
 };
 
-/** Saldo ERC-20 de la wallet conectada (se refresca periódicamente). */
+/** Saldo ERC-20 de la wallet conectada (se refresca tras cada operación). */
 export const useTokenBalance = (token?: Address) => {
   const { address } = useAccount();
+  const chainId = useTargetChainId();
   const { data, refetch } = useReadContract({
+    chainId,
     address: token,
     abi: erc20Abi,
     functionName: "balanceOf",
     args: address ? [address] : undefined,
-    query: { enabled: !!token && !!address, refetchInterval: 4000 },
+    query: { enabled: !!token && !!address, ...readPolicy("balanceOf") },
   });
   return { balance: data, refetch };
 };
@@ -107,26 +140,29 @@ export const useTokenBalance = (token?: Address) => {
  */
 export const useApproval = (token: Address | undefined, amount: bigint) => {
   const { address } = useAccount();
+  const chainId = useTargetChainId();
+  const queryClient = useQueryClient();
   const { data: market } = useDeployedContractInfo({ contractName: "DigitalAssetStreetMarket" });
   const spender = market?.address;
-  const { data: allowance, refetch } = useReadContract({
+  const { data: allowance } = useReadContract({
+    chainId,
     address: token,
     abi: erc20Abi,
     functionName: "allowance",
     args: address && spender ? [address, spender] : undefined,
-    query: { enabled: !!token && !!address && !!spender, refetchInterval: 4000 },
+    query: { enabled: !!token && !!address && !!spender, ...readPolicy("allowance") },
   });
   const { writeContractAsync, isPending } = useWriteContract();
   const transactor = useTransactor();
 
   const approve = useCallback(async () => {
     if (!token || !spender) return;
-    await transactor(
+    const hash = await transactor(
       () => writeContractAsync({ address: token, abi: erc20Abi, functionName: "approve", args: [spender, amount] }),
       { successMessage: "Autorización confirmada. Falta el paso 2: ejecutar la orden." },
     );
-    await refetch();
-  }, [token, spender, amount, transactor, writeContractAsync, refetch]);
+    if (hash) refreshAfterTransaction(queryClient, "ERC20.approve");
+  }, [token, spender, amount, transactor, writeContractAsync, queryClient]);
 
   return {
     spender,

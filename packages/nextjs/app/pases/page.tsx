@@ -4,9 +4,10 @@ import { Suspense, useMemo } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import type { NextPage } from "next";
-import { useAccount, useReadContracts } from "wagmi";
+import { useAccount } from "wagmi";
 import { AddressLink, CopyButton, Page, PageTitle, Panel, Stat } from "~~/components/digitalassetstreet";
 import { BLOCKSCOUT, type PassMetadata, decodeTokenURI } from "~~/components/digitalassetstreet/Pass";
+import { useGroupedReads } from "~~/hooks/digitalassetstreet";
 import { useDeployedContractInfo, useScaffoldReadContract, useTargetNetwork } from "~~/hooks/scaffold-eth";
 import { EDITION_LABEL, shortAddr } from "~~/utils/digitalassetstreet";
 
@@ -31,18 +32,17 @@ const usePasses = () => {
   const { data: total } = useScaffoldReadContract({
     contractName: "DigitalAssetStreetPass",
     functionName: "totalMinted",
-    query: { enabled: !!pass, refetchInterval: 10000 },
+    query: { enabled: !!pass },
   });
   const ids = useMemo(() => Array.from({ length: Number(total ?? 0n) }, (_, i) => BigInt(i + 1)), [total]);
-  const { data } = useReadContracts({
-    contracts: pass
-      ? ids.flatMap(id => [
-          { address: pass.address, abi: pass.abi, functionName: "ownerOf", args: [id] } as const,
-          { address: pass.address, abi: pass.abi, functionName: "tokenURI", args: [id] } as const,
-        ])
-      : [],
-    query: { enabled: !!pass && ids.length > 0 },
-  });
+  // Intransferibles y con los metadatos en cadena: una vez emitidos no cambian.
+  const { data } = useGroupedReads(
+    ids.flatMap(id => [
+      { ...pass, functionName: "ownerOf", args: [id] },
+      { ...pass, functionName: "tokenURI", args: [id] },
+    ]),
+    "static",
+  );
   const items: PassItem[] = ids.map((id, i) => ({
     id,
     owner: data?.[2 * i]?.result as string | undefined,

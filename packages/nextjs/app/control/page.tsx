@@ -4,10 +4,10 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import type { NextPage } from "next";
 import { erc20Abi, formatEther, parseEther } from "viem";
-import { useAccount, useReadContracts } from "wagmi";
+import { useAccount } from "wagmi";
 import { CheckIcon, MinusIcon } from "@heroicons/react/24/outline";
 import { AddressLink, MarketStatus, Page, PageTitle, Stat, WalletGate } from "~~/components/digitalassetstreet";
-import { useMarketState, usePools } from "~~/hooks/digitalassetstreet";
+import { useGroupedReads, useMarketState, usePools } from "~~/hooks/digitalassetstreet";
 import { useDeployedContractInfo, useScaffoldReadContract, useScaffoldWriteContract } from "~~/hooks/scaffold-eth";
 import { PHASE, fmt, getAmountOut, spotPrice } from "~~/utils/digitalassetstreet";
 
@@ -156,22 +156,20 @@ const Progress = () => {
   // Por wallet: hitos y saldo, más excepción, solicitud y pase si el contrato del pase está desplegado.
   // Con pase, los hitos se leen del pase: suman el mercado del taller (v1) y el actual.
   const stride = pass ? 5 : 2;
-  const { data } = useReadContracts({
-    contracts: wallets.flatMap(a => [
-      pass
-        ? ({ address: pass.address, abi: pass.abi, functionName: "milestones", args: [a] } as const)
-        : ({ address: market?.address, abi: market?.abi, functionName: "milestones", args: [a] } as const),
-      { address: meur?.address, abi: erc20Abi, functionName: "balanceOf", args: [a] } as const,
+  const { data } = useGroupedReads(
+    wallets.flatMap(a => [
+      { ...(pass ?? market), functionName: "milestones", args: [a] },
+      { address: meur?.address, abi: erc20Abi, functionName: "balanceOf", args: [a] },
       ...(pass
-        ? ([
-            { address: pass.address, abi: pass.abi, functionName: "exception", args: [a] },
-            { address: pass.address, abi: pass.abi, functionName: "passOf", args: [a] },
-            { address: pass.address, abi: pass.abi, functionName: "exceptionRequested", args: [a] },
-          ] as const)
+        ? [
+            { ...pass, functionName: "exception", args: [a] },
+            { ...pass, functionName: "passOf", args: [a] },
+            { ...pass, functionName: "exceptionRequested", args: [a] },
+          ]
         : []),
     ]),
-    query: { enabled: !!market && !!meur && wallets.length > 0, refetchInterval: 5000 },
-  });
+    "market",
+  );
 
   const rows = wallets.map((a, i) => {
     const r = (k: number) => data?.[stride * i + k]?.result;

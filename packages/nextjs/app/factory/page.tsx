@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import type { NextPage } from "next";
 import { type Address, erc20Abi, isAddress, parseEther } from "viem";
-import { useAccount, useReadContracts } from "wagmi";
+import { useAccount } from "wagmi";
 import {
   AddressLink,
   ApproveStep,
@@ -14,7 +14,7 @@ import {
   Stat,
   WalletGate,
 } from "~~/components/digitalassetstreet";
-import { useApproval, useMarketState, useTokenBalance } from "~~/hooks/digitalassetstreet";
+import { useApproval, useGroupedReads, useMarketState, useTokenBalance } from "~~/hooks/digitalassetstreet";
 import { useDeployedContractInfo, useScaffoldReadContract, useScaffoldWriteContract } from "~~/hooks/scaffold-eth";
 import { DEPTHS, PHASE, fmt, getAmountOut } from "~~/utils/digitalassetstreet";
 
@@ -90,16 +90,16 @@ const FactoryForm = () => {
     query: { enabled: !!token },
   });
 
-  const { data: info, isLoading } = useReadContracts({
-    contracts: token
-      ? (["name", "symbol", "decimals", "totalSupply"] as const).map(fn => ({
+  const { data: info, isLoading } = useGroupedReads(
+    token
+      ? ["name", "symbol", "decimals", "totalSupply"].map(functionName => ({
           address: token,
           abi: erc20Abi,
-          functionName: fn,
+          functionName,
         }))
       : [],
-    query: { enabled: !!token },
-  });
+    "account",
+  );
   const [name, symbol, decimals, supply] = (info ?? []).map(r => r.result) as [
     string | undefined,
     string | undefined,

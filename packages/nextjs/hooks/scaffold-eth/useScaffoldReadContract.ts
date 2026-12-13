@@ -5,6 +5,7 @@ import { ReadContractErrorType } from "viem";
 import { useBlockNumber, useReadContract } from "wagmi";
 import { useSelectedNetwork } from "~~/hooks/scaffold-eth";
 import { useDeployedContractInfo } from "~~/hooks/scaffold-eth";
+import { readPolicy } from "~~/services/rpc";
 import { AllowedChainIds } from "~~/utils/scaffold-eth";
 import {
   AbiFunctionReturnType,
@@ -21,6 +22,8 @@ import {
  * @param config.functionName - name of the function to be called
  * @param config.args - args to be passed to the function call
  * @param config.chainId - optional chainId that is configured with the scaffold project to make use for multi-chain interactions.
+ * @param config.watch - relee el dato en cada bloque. Por defecto no: lo actualiza el planificador de services/rpc según
+ * el grupo de la función, y useScaffoldWriteContract al confirmar una transacción.
  */
 export const useScaffoldReadContract = <
   TContractName extends ContractName,
@@ -38,9 +41,8 @@ export const useScaffoldReadContract = <
     chainId: selectedNetwork.id as AllowedChainIds,
   });
 
-  const { query: queryOptions, watch, ...readContractConfig } = readConfig;
-  // set watch to true by default
-  const defaultWatch = watch ?? true;
+  const { query: queryOptions, watch = false, ...readContractConfig } = readConfig;
+  const hasArgs = !Array.isArray(args) || !args.some(arg => arg === undefined);
 
   const readContractHookRes = useReadContract({
     chainId: selectedNetwork.id,
@@ -50,8 +52,9 @@ export const useScaffoldReadContract = <
     args,
     ...(readContractConfig as any),
     query: {
-      enabled: !Array.isArray(args) || !args.some(arg => arg === undefined),
+      ...readPolicy(functionName),
       ...queryOptions,
+      enabled: hasArgs && (queryOptions?.enabled ?? true),
     },
   }) as Omit<ReturnType<typeof useReadContract>, "data" | "refetch"> & {
     data: AbiFunctionReturnType<ContractAbi, TFunctionName> | undefined;
@@ -62,16 +65,17 @@ export const useScaffoldReadContract = <
 
   const queryClient = useQueryClient();
   const { data: blockNumber } = useBlockNumber({
-    watch: defaultWatch,
+    watch,
     chainId: selectedNetwork.id,
     query: {
-      enabled: defaultWatch,
+      enabled: watch,
     },
   });
 
   useEffect(() => {
-    if (defaultWatch) {
-      queryClient.invalidateQueries({ queryKey: readContractHookRes.queryKey });
+    if (watch) {
+      // Sin cancelar la lectura en curso: varios componentes con el mismo dato la comparten.
+      queryClient.invalidateQueries({ queryKey: readContractHookRes.queryKey }, { cancelRefetch: false });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [blockNumber]);
